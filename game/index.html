@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DAWNLANTERN — 7 Island Sorties, 2 Bosses, 14 Refits</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b1e3a;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#fff}
+  #game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,94vw);max-height:94vh;overflow:auto;
+    background:rgba(8,20,42,.88);border:2px solid #ffcf6e;border-radius:18px;padding:18px 20px;text-align:center;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);z-index:5}
+  .panel h1{margin:2px 0 4px;font-size:clamp(30px,7vw,52px);letter-spacing:2px;color:#ffe3a1;text-shadow:0 3px 0 #b25b1e}
+  .panel h2{margin:2px 0 8px;color:#ffe3a1}
+  .pitch{font-size:clamp(14px,2.6vw,18px);line-height:1.45;margin:6px 0}
+  .how{font-size:clamp(13px,2.4vw,16px);line-height:1.55;background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;margin:10px 0}
+  .big{display:block;width:100%;margin:12px 0 6px;padding:18px 10px;font-size:clamp(22px,5vw,30px);font-weight:900;letter-spacing:1px;
+    color:#231300;background:linear-gradient(#ffe9a8,#ffb63e);border:0;border-radius:16px;cursor:pointer;box-shadow:0 6px 0 #a85a12}
+  .big:active{transform:translateY(4px);box-shadow:0 2px 0 #a85a12}
+  .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+  .chip{flex:1 1 120px;padding:12px 8px;font-size:16px;font-weight:800;color:#fff;background:#1d4476;border:2px solid #6fb6ff;border-radius:12px;cursor:pointer}
+  .chip.sel{background:#ffb63e;color:#231300;border-color:#ffe9a8}
+  .missions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px;margin:10px 0;text-align:left}
+  .mcard{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.35}
+  .mcard b{color:#ffe3a1}
+  .draft{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
+  .up{padding:16px 12px;font-size:16px;line-height:1.4;color:#fff;background:#173d6e;border:2px solid #ffcf6e;border-radius:14px;cursor:pointer;text-align:left}
+  .up b{color:#ffe3a1;font-size:18px}
+  #hudBtns{position:fixed;right:10px;top:64px;z-index:4;display:none;gap:8px}
+  #hudBtns button{width:52px;height:52px;font-size:22px;border-radius:14px;border:2px solid rgba(255,255,255,.7);
+    background:rgba(8,20,42,.65);color:#fff;cursor:pointer}
+  .hidden{display:none!important}
+  .small{font-size:13px;opacity:.85}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hudBtns"><button id="pauseBtn" title="Pause">⏸</button><button id="soundBtn" title="Sound">🔊</button></div>
+
+<section id="title" class="panel">
+  <h1>🏮 DAWNLANTERN</h1>
+  <p class="pitch"><b>7 misi pulau • 2 boss • 14 upgrade</b><br>
+  Terbang subuh antar-pulau: lewati cincin lentera, tembak drone badai,
+  duel Ace “Kite”, hancurkan meriam kapal induk, lalu mendarat di fajar.</p>
+  <div class="how">
+    🖱️ <b>Gerakkan mouse / geser jari</b> = kemudi (ke kiri pesawat belok kiri, ke kanan belok kanan)<br>
+    🔥 <b>Tahan klik kiri / tahan sentuh</b> = tembak &nbsp;•&nbsp; Gas otomatis, langsung terbang!<br>
+    ⛽ Jaga bahan bakar &amp; badan pesawat. Selesai misi → pilih 1 dari 3 upgrade.
+  </div>
+  <button id="startBtn" class="big">▶ MULAI TERBANG</button>
+  <div class="row" id="diffRow">
+    <button class="chip" data-diff="0">🌤️ Tenang</button>
+    <button class="chip sel" data-diff="1">⛅ Normal</button>
+    <button class="chip" data-diff="2">⛈️ Badai</button>
+    <button class="chip" id="endlessBtn">♾️ Endless</button>
+  </div>
+  <div class="missions" id="missionList"></div>
+  <p class="small">Bisa di HP &amp; laptop • tanpa keyboard • trial ronde best-flight-game-20261220-1200</p>
+</section>
+
+<section id="draft" class="panel hidden">
+  <h2 id="draftTitle">Misi selesai! Pilih 1 upgrade</h2>
+  <p class="pitch" id="draftSub"></p>
+  <div class="draft" id="draftCards"></div>
+</section>
+
+<section id="end" class="panel hidden">
+  <h2 id="endTitle"></h2>
+  <p class="pitch" id="endText"></p>
+  <button id="againBtn" class="big">↻ TERBANG LAGI</button>
+  <button id="menuBtn" class="chip" style="width:100%">Menu utama</button>
+</section>
+
+<script>
+"use strict";
+/* DAWNLANTERN — fresh build, session after the 2026-12-20 12:00 UTC opening.
+   Controls: pointer steer (left = left, right = right), hold click/tap = fire,
+   auto-throttle. No keyboard required, no network, no libraries. */
+const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resizeCanvas(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resizeCanvas); resizeCanvas();
+
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+let seed = 20261220;
+function rand(){ seed = (seed*1664525 + 1013904223) >>> 0; return seed/4294967296; }
+function rr(a,b){ return a + rand()*(b-a); }
+
+/* ---------- content: 7 missions, 2 bosses, 14 refits, 3 difficulties + endless ---------- */
+const MISSIONS = [
+ {name:"1 · Lepas Landas Fajar", goal:"ring",  need:6,  sky:["#2b4a8f","#ff9e5e","#ffd9a0"], sea:"#1d5f7a", note:"Lewati 6 cincin lentera"},
+ {name:"2 · Slalom Kepulauan",  goal:"ring",  need:9,  sky:["#1e6fb8","#7fd0ff","#e8fbff"], sea:"#0f7d8c", note:"9 cincin di antara pulau"},
+ {name:"3 · Ngarai Karang",     goal:"drone", need:8,  sky:["#3a5a9c","#f2b879","#ffe6bd"], sea:"#256b73", note:"Tembak 8 drone karang"},
+ {name:"4 · Front Badai",       goal:"ring",  need:10, sky:["#232c4d","#5a6b9e","#aebadd"], sea:"#173f57", note:"10 cincin menembus badai", storm:true},
+ {name:"5 · Pos Malam",         goal:"drone", need:10, sky:["#050914","#16264d","#35507e"], sea:"#0a2740", note:"10 drone malam berlampu", night:true},
+ {name:"6 · BOSS Ace “Kite”",   goal:"boss",  need:1,  sky:["#4a2a6e","#e06a8a","#ffd0a8"], sea:"#274b73", note:"Kalahkan Ace Kite!", boss:"ace"},
+ {name:"7 · BOSS Kapal Induk",  goal:"carrier",need:6, sky:["#274b8f","#ffab63","#ffe9bb"], sea:"#175d7d", note:"Hancurkan 6 meriam, lalu mendarat", boss:"carrier"},
+];
+const UPGRADES = [
+ ["Senapan Kembar","Tembakan jadi 2 jalur",s=>s.guns+=1],
+ ["Picu Cepat","Kecepatan tembak +35%",s=>s.fireRate*=1.35],
+ ["Peluru Lebar","Peluru lebih besar & sakit",s=>{s.bullet+=2;s.dmg+=1}],
+ ["Magnet Cincin","Cincin lebih mudah dilewati",s=>s.magnet+=0.14],
+ ["Pelat Baja","Badan pesawat +35, tahan banting",s=>{s.maxHull+=35;s.hull+=35;s.armor+=0.15}],
+ ["Tangki Ekstra","Bahan bakar +40 & hemat",s=>{s.maxFuel+=40;s.fuel+=40;s.fuelUse*=0.85}],
+ ["Bengkel Kilat","Perbaiki badan +45 sekarang",s=>s.hull=Math.min(s.maxHull,s.hull+45)],
+ ["Perisai Lentera","Blokir 1 tabrakan tiap misi",s=>s.shield+=1],
+ ["Turbo Fajar","Lebih cepat, skor cincin naik",s=>{s.speedMul*=1.12;s.scoreMul+=0.25}],
+ ["Sayap Pendamping","Drone kawan ikut menembak",s=>s.wingman+=1],
+ ["Anti-Flak","Ledakan musuh jauh lebih ringan",s=>s.flakResist+=0.45],
+ ["Kompas Emas","Skor semua +50%",s=>s.scoreMul+=0.5],
+ ["Mesin Halus","Bahan bakar jauh lebih hemat",s=>s.fuelUse*=0.7],
+ ["Lentera Keberuntungan","Combo tidak putus saat meleset",s=>s.comboGuard=true],
+];
+const DIFFS = [
+ {name:"Tenang", spawn:1.25, dmg:0.6, fuel:0.75, score:1},
+ {name:"Normal", spawn:1.0,  dmg:1.0, fuel:1.0,  score:1.5},
+ {name:"Badai",  spawn:0.8,  dmg:1.45,fuel:1.25, score:2.2},
+];
+
+const S = {};
+function resetRun(endless){
+  Object.assign(S,{
+    mode:"title", mission:0, endless:!!endless, diff:S.diff ?? 1,
+    px:0, py:0.05, tx:0, ty:0.05, vx:0, vy:0, bank:0,
+    hull:100, maxHull:100, fuel:100, maxFuel:100, fuelUse:1,
+    score:0, combo:0, bestCombo:0, got:0, shots:0, hits:0, time:0,
+    guns:1, fireRate:7, bullet:3, dmg:1, magnet:0, armor:0, shield:0,
+    speedMul:1, scoreMul:1, wingman:0, flakResist:0, comboGuard:false,
+    firing:false, fireCd:0, spawnCd:0.4, shake:0, flash:0, msg:"", msgT:0,
+    bossHp:0, bossMax:0, landing:0, paused:false, sound:true, owned:[],
+  });
+  S.ents=[]; S.bullets=[]; S.parts=[]; S.flaks=[];
+}
+resetRun(false); S.diff = 1;
+
+const $ = id=>document.getElementById(id);
+$("missionList").innerHTML = MISSIONS.map(m=>
+  `<div class="mcard"><b>${m.name}</b><br>${m.note}</div>`).join("");
+document.querySelectorAll("#diffRow .chip[data-diff]").forEach(b=>{
+  b.onclick=()=>{ S.diff=+b.dataset.diff;
+    document.querySelectorAll("#diffRow .chip[data-diff]").forEach(x=>x.classList.toggle("sel",x===b)); };
+});
+
+/* ---------- audio: tiny WebAudio bleeps, created on first tap ---------- */
+let AC=null;
+function beep(f,d,type,g){
+  if(!S.sound) return;
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(), v=AC.createGain();
+    o.type=type||"square"; o.frequency.value=f;
+    v.gain.setValueAtTime(g||0.05,AC.currentTime);
+    v.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+(d||0.08));
+    o.connect(v).connect(AC.destination); o.start(); o.stop(AC.currentTime+(d||0.08));
+  }catch(e){}
+}
+
+/* ---------- flow ---------- */
+function show(id){ ["title","draft","end"].forEach(x=>$(x).classList.toggle("hidden",x!==id));
+  $("hudBtns").style.display = id ? "none" : "flex"; }
+function startRun(endless){
+  const d=S.diff; resetRun(endless); S.diff=d;
+  startMission(0); show(null);
+}
+function startMission(i){
+  S.mission=i; S.got=0; S.ents=[]; S.bullets=[]; S.flaks=[]; S.landing=0;
+  S.fuel=Math.min(S.maxFuel,S.fuel+35); S.mode="fly"; S.spawnCd=0.5;
+  const m=MISSIONS[i];
+  S.msg = S.endless ? "♾️ ENDLESS — bertahan selama mungkin!" : m.name+" — "+m.note;
+  S.msgT=3.2;
+  if(m.boss==="ace"){ S.bossMax=S.bossHp=90+40*S.diff;
+    S.ents.push({kind:"ace",x:0,y:0.25,z:300,hp:S.bossHp,t:0}); }
+  if(m.boss==="carrier"){ S.bossMax=S.bossHp=m.need; }
+}
+function missionDone(){
+  beep(880,0.18,"triangle",0.08); setTimeout(()=>beep(1320,0.22,"triangle",0.08),140);
+  if(S.mission>=MISSIONS.length-1){ endRun(true); return; }
+  S.mode="draft";
+  $("draftTitle").textContent = MISSIONS[S.mission].name+" selesai! 🎉";
+  $("draftSub").textContent = "Skor "+Math.round(S.score)+" • Pilih 1 upgrade untuk misi berikutnya:";
+  const pool=[...UPGRADES.keys()].sort(()=>rand()-0.5).slice(0,3);
+  $("draftCards").innerHTML="";
+  pool.forEach(idx=>{
+    const b=document.createElement("button"); b.className="up";
+    b.innerHTML="<b>"+UPGRADES[idx][0]+"</b><br>"+UPGRADES[idx][1];
+    b.onclick=()=>{ UPGRADES[idx][2](S); S.owned.push(UPGRADES[idx][0]);
+      show(null); startMission(S.mission+1); };
+    $("draftCards").appendChild(b);
+  });
+  show("draft");
+}
+function endRun(won,why){
+  S.mode="end"; S.firing=false;
+  $("endTitle").textContent = won ? "🌅 MENDARAT SEMPURNA!" : "💥 SORTIE GAGAL";
+  $("endText").innerHTML =
+    (won ? "Semua 7 misi selesai. Lentera fajar menyala di seluruh kepulauan!"
+         : (why||"Pesawatmu jatuh.")+" Coba lagi, pilot!")+
+    "<br><b>Skor "+Math.round(S.score)+"</b> • Combo terbaik ×"+S.bestCombo+
+    " • Tembakan kena "+S.hits+"/"+S.shots+
+    (S.owned.length?"<br>Upgrade: "+S.owned.join(", "):"");
+  show("end");
+}
+$("startBtn").onclick=()=>startRun(false);
+$("endlessBtn").onclick=()=>startRun(true);
+$("againBtn").onclick=()=>startRun(S.endless);
+$("menuBtn").onclick=()=>{ S.mode="title"; show("title"); };
+$("pauseBtn").onclick=()=>{ S.paused=!S.paused; $("pauseBtn").textContent=S.paused?"▶":"⏸"; };
+$("soundBtn").onclick=()=>{ S.sound=!S.sound; $("soundBtn").textContent=S.sound?"🔊":"🔇"; };
+
+/* ---------- input: pointer steer + hold to fire (mouse & touch identical) ---------- */
+function steerTo(clientX,clientY){
+  if(location.search.includes("shot=")) return; // deterministic screenshot pose
+  // left half of screen -> target x negative -> plane flies LEFT. Right -> right.
+  S.tx = clamp((clientX/W)*2-1,-1,1);
+  S.ty = clamp(1-(clientY/H)*2,-0.75,0.85);
+}
+cv.addEventListener("pointermove",e=>steerTo(e.clientX,e.clientY));
+cv.addEventListener("pointerdown",e=>{ steerTo(e.clientX,e.clientY);
+  if(S.mode==="fly"){ S.firing=true; } cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+window.addEventListener("pointerup",()=>S.firing=false);
+window.addEventListener("pointercancel",()=>S.firing=false);
+const keys={};
+window.addEventListener("keydown",e=>{ keys[e.key.toLowerCase()]=true;
+  if(e.key===" ") S.firing=true; });
+window.addEventListener("keyup",e=>{ keys[e.key.toLowerCase()]=false;
+  if(e.key===" ") S.firing=false; });
+
+/* ---------- spawning & combat ---------- */
+function spawnEnt(){
+  const m=MISSIONS[S.mission];
+  let kind = m.goal==="ring" ? "ring" : m.goal==="drone" ? "drone" : "turret";
+  if(S.endless) kind = rand()<0.55 ? "ring" : "drone";
+  if(m.goal==="carrier" && S.got>=m.need) return; // landing phase
+  S.ents.push({kind, x:rr(-0.85,0.85), y:rr(-0.45,0.65), z:950,
+    hp: kind==="turret"?6:kind==="drone"?2:1, t:rr(0,6.28), shotCd:rr(1.2,2.4)});
+}
+function fireBullets(){
+  const lanes = S.guns===1 ? [0] : S.guns===2 ? [-0.09,0.09] : [-0.14,0,0.14];
+  lanes.forEach(off=>S.bullets.push({x:S.px+off,y:S.py+0.02,z:30,vz:620}));
+  for(let i=0;i<S.wingman;i++)
+    S.bullets.push({x:S.px+(i%2?0.34:-0.34),y:S.py-0.05,z:30,vz:620});
+  S.shots += lanes.length; beep(1150,0.04,"square",0.02);
+}
+function burst(x,y,z,color,n){
+  for(let i=0;i<(n||14);i++) S.parts.push({x,y,z,vx:rr(-0.7,0.7),vy:rr(-0.7,0.7),
+    vz:rr(-60,60),life:rr(0.3,0.8),color});
+}
+function damage(amount,why){
+  if(S.shield>0 && amount>=12){ S.shield--; S.msg="🛡️ Perisai menahan tabrakan!"; S.msgT=1.6; return; }
+  S.hull -= amount*(1-S.armor)*DIFFS[S.diff].dmg;
+  S.shake=Math.min(14,S.shake+amount*0.35); S.flash=0.25; beep(140,0.16,"sawtooth",0.07);
+  if(S.hull<=0) endRun(false,why||"Badan pesawat hancur.");
+}
+function addScore(base){
+  S.combo++; S.bestCombo=Math.max(S.bestCombo,S.combo);
+  S.score += base*(1+S.combo*0.05)*S.scoreMul*DIFFS[S.diff].score;
+}
+
+/* ---------- simulation step (also driven headlessly by the audit) ---------- */
+function step(dt){
+  if(S.mode!=="fly" || S.paused) return;
+  S.time+=dt;
+  const m=MISSIONS[S.mission], diff=DIFFS[S.diff];
+  // keyboard is optional garnish; pointer target is the real control
+  if(keys["arrowleft"]||keys["a"]) S.tx=clamp(S.tx-1.6*dt,-1,1);
+  if(keys["arrowright"]||keys["d"]) S.tx=clamp(S.tx+1.6*dt,-1,1);
+  if(keys["arrowup"]||keys["w"]) S.ty=clamp(S.ty+1.2*dt,-0.75,0.85);
+  if(keys["arrowdown"]||keys["s"]) S.ty=clamp(S.ty-1.2*dt,-0.75,0.85);
+  const ox=S.px, oy=S.py;
+  S.px += (S.tx-S.px)*Math.min(1,dt*4.2);
+  S.py += (S.ty-S.py)*Math.min(1,dt*3.6);
+  S.vx = dt>0 ? (S.px-ox)/dt : 0; S.vy = dt>0 ? (S.py-oy)/dt : 0;
+  // moving right (vx>0) banks clockwise = right wing down; left mirrors it
+  S.bank = lerp(S.bank, clamp(S.vx*0.32,-0.45,0.45), Math.min(1,dt*6));
+  if(m.storm) S.px += Math.sin(S.time*1.7)*0.10*dt; // crosswind gusts
+  S.px=clamp(S.px,-1,1); S.py=clamp(S.py,-0.75,0.85);
+
+  const speed = 150*S.speedMul*(1+ (S.endless?Math.min(0.5,S.time/240):0));
+  S.speedKt = Math.round(speed + S.vy*18);
+  S.altFt = Math.round(900 + (S.py+0.75)*2600);
+  S.heading = Math.round((90 + S.px*55 + 360)%360);
+
+  S.fuel -= dt*1.55*S.fuelUse*diff.fuel;
+  if(S.fuel<=0){ S.fuel=0; endRun(false,"Bahan bakar habis di tengah laut."); return; }
+
+  S.spawnCd-=dt;
+  const landingPhase = m.goal==="carrier" && S.got>=m.need;
+  if(S.spawnCd<=0 && !landingPhase && m.goal!=="boss"){
+    spawnEnt(); S.spawnCd = rr(0.85,1.35)*diff.spawn*(S.endless?Math.max(0.45,1-S.time/300):1);
+  }
+  if(landingPhase){ // final: hold centre-low over the deck to land
+    const aligned = Math.abs(S.px)<0.28 && S.py<0.05;
+    S.landing = clamp(S.landing + (aligned?dt/4.5:-dt/6),0,1);
+    S.msg = aligned ? "🛬 Lurus… tahan posisi untuk mendarat!" : "🛬 Turun ke tengah dek kapal induk!";
+    S.msgT=0.3;
+    if(S.landing>=1){ addScore(500); missionDone(); return; }
+  }
+
+  S.fireCd-=dt;
+  if(S.firing && S.fireCd<=0){ fireBullets(); S.fireCd=1/S.fireRate; }
+
+  for(const b of S.bullets) b.z += b.vz*dt;
+  S.bullets = S.bullets.filter(b=>b.z<1050);
+
+  for(const e of S.ents){
+    e.t+=dt;
+    if(e.kind==="ace"){ e.x=Math.sin(e.t*0.9)*0.62; e.y=0.28+Math.sin(e.t*1.7)*0.22; e.z=300+Math.sin(e.t*0.6)*40;
+      e.shotCd=(e.shotCd??1.4)-dt;
+      if(e.shotCd<=0){ e.shotCd=rr(1.1,1.7)/diff.dmg;
+        S.flaks.push({x:e.x,y:e.y,z:e.z,vz:-300}); }
+    } else {
+      e.z -= speed*2.35*dt;
+      if(e.kind==="drone") e.x += Math.sin(e.t*2.2)*0.12*dt;
+      if((e.kind==="turret") && e.z<620){ e.shotCd-=dt;
+        if(e.shotCd<=0){ e.shotCd=rr(1.6,2.6)/diff.dmg;
+          S.flaks.push({x:e.x,y:e.y,z:e.z,vz:-280}); } }
+    }
+  }
+  // bullets vs targets
+  for(const b of S.bullets){
+    for(const e of S.ents){
+      if(e.dead || e.kind==="ring") continue;
+      const hitR = e.kind==="ace" ? 0.32 : 0.17; // boss is a big target
+      if(Math.abs(b.z-e.z)<52 && Math.abs(b.x-e.x)<hitR && Math.abs(b.y-e.y)<hitR){
+        b.z=9999; S.hits++; e.hp-=S.dmg; burst(e.x,e.y,e.z,"#ffd76e",6);
+        if(e.hp<=0){ e.dead=true; burst(e.x,e.y,e.z,"#ff8a3d",26); beep(300,0.2,"sawtooth",0.06);
+          if(e.kind==="ace"){ S.bossHp=0; addScore(800); S.msg="🏆 Ace Kite jatuh!"; S.msgT=2.5;
+            S.ents=S.ents.filter(x=>!x.dead); missionDone(); return; }
+          addScore(e.kind==="turret"?220:150);
+          if(e.kind==="turret"){ S.got++; S.bossHp=Math.max(0,m.need-S.got); }
+          else if(m.goal==="drone"||S.endless) S.got++;
+          if(!S.endless && m.goal!=="carrier" && S.got>=m.need){
+            S.ents=S.ents.filter(x=>!x.dead); missionDone(); return; }
+        }
+        break;
+      }
+    }
+  }
+  // entities reaching the plane
+  for(const e of S.ents){
+    if(e.dead || e.kind==="ace") continue;
+    if(e.z<26){
+      e.dead=true;
+      const d=Math.hypot(e.x-S.px,e.y-S.py);
+      if(e.kind==="ring"){
+        if(d<0.42+S.magnet){ addScore(120); S.fuel=Math.min(S.maxFuel,S.fuel+4);
+          burst(e.x,e.y,40,"#ffe9a8",18); beep(1560,0.1,"triangle",0.06);
+          if(m.goal==="ring"||S.endless) S.got++;
+          if(!S.endless && m.goal==="ring" && S.got>=m.need){
+            S.ents=S.ents.filter(x=>!x.dead); missionDone(); return; }
+        } else { if(!S.comboGuard) S.combo=0; S.msg="Cincin meleset!"; S.msgT=1.1; }
+      } else if(d<0.30){ damage(e.kind==="turret"?16:13,"Tabrakan dengan "+(e.kind==="turret"?"meriam":"drone")+".");
+        burst(S.px,S.py,40,"#ff5a3d",24); if(S.mode!=="fly") return; }
+    }
+  }
+  S.ents=S.ents.filter(e=>!e.dead && e.z>-60);
+  for(const f of S.flaks){ f.z+=f.vz*dt;
+    if(f.z<30 && !f.dead){ f.dead=true;
+      if(Math.hypot(f.x-S.px,f.y-S.py)<0.30){
+        damage(11*(1-S.flakResist),"Kena flak musuh."); if(S.mode!=="fly") return; } } }
+  S.flaks=S.flaks.filter(f=>!f.dead && f.z>-40);
+  for(const p of S.parts){ p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt; }
+  S.parts=S.parts.filter(p=>p.life>0);
+  if(S.msgT>0) S.msgT-=dt;
+  S.shake=Math.max(0,S.shake-dt*26); S.flash=Math.max(0,S.flash-dt);
+  if(S.endless) S.score += dt*6*S.scoreMul;
+}
+
+/* ---------- rendering: chase view over island sea, lit instruments ---------- */
+function project(x,y,z){
+  const s = 340/Math.max(30,z);
+  return { sx: W/2 + x*W*0.42*s*2.2, sy: H*0.58 - y*H*0.40*s*2.2, s };
+}
+function drawSky(m){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,m.sky[0]); g.addColorStop(0.55,m.sky[1]); g.addColorStop(1,m.sky[2]);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  const sunX=W*0.78, sunY=H*0.20;
+  const sg=ctx.createRadialGradient(sunX,sunY,4,sunX,sunY,130);
+  sg.addColorStop(0,m.night?"rgba(230,240,255,.95)":"rgba(255,246,200,.98)");
+  sg.addColorStop(0.25,m.night?"rgba(180,205,255,.35)":"rgba(255,190,90,.55)");
+  sg.addColorStop(1,"rgba(255,190,90,0)");
+  ctx.fillStyle=sg; ctx.beginPath(); ctx.arc(sunX,sunY,130,0,7); ctx.fill();
+  if(m.night){ ctx.fillStyle="rgba(255,255,255,.9)";
+    for(let i=0;i<70;i++){ const x=(i*173)%W, y=(i*97)%(H*0.5); ctx.fillRect(x,y,2,2); } }
+  // parallax island ridges
+  for(let layer=0;layer<3;layer++){
+    ctx.fillStyle=["rgba(38,74,110,.55)","rgba(30,92,86,.75)","rgba(24,80,62,.92)"][layer];
+    ctx.beginPath(); const base=H*(0.52+layer*0.07), amp=26+layer*22;
+    ctx.moveTo(0,base);
+    for(let x=0;x<=W;x+=24){
+      const ph=x*0.006+layer*2.1+(S.time*(0.05+layer*0.05));
+      ctx.lineTo(x, base-Math.abs(Math.sin(ph))*amp-Math.sin(ph*2.7)*8);
+    }
+    ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+  }
+  // sea with moving light lanes
+  ctx.fillStyle=m.sea; ctx.fillRect(0,H*0.66,W,H*0.34);
+  ctx.strokeStyle="rgba(255,225,160,.35)"; ctx.lineWidth=2;
+  for(let i=0;i<9;i++){
+    const y=H*0.68+((i/9 + (S.time*0.14)%(1/9))%1)*H*0.30;
+    ctx.beginPath(); ctx.moveTo(W*0.5-(y-H*0.66)*1.5,y); ctx.lineTo(W*0.5+(y-H*0.66)*1.5,y); ctx.stroke();
+  }
+  // clouds
+  ctx.fillStyle=m.storm?"rgba(40,48,74,.75)":"rgba(255,255,255,.75)";
+  for(let i=0;i<7;i++){
+    const cx=((i*271 + S.time*(14+i*4))%(W+260))-130, cy=H*(0.10+ (i%4)*0.09), r=26+(i%3)*14;
+    ctx.beginPath(); ctx.ellipse(cx,cy,r*1.8,r*0.55,0,0,7); ctx.fill();
+  }
+  if(m.storm){ ctx.strokeStyle="rgba(200,220,255,.5)"; ctx.lineWidth=1;
+    ctx.beginPath();
+    for(let i=0;i<60;i++){ const x=(i*89+S.time*700)%W, y=(i*61+S.time*900)%H;
+      ctx.moveTo(x,y); ctx.lineTo(x-6,y+16); }
+    ctx.stroke(); }
+}
+function drawCarrierDeck(){
+  const m=MISSIONS[S.mission];
+  if(m.goal!=="carrier") return;
+  const w=W*0.52, x=W/2-w/2, y=H*0.70;
+  ctx.fillStyle="#3c4656"; ctx.beginPath();
+  ctx.moveTo(x,y+H*0.26); ctx.lineTo(x+w*0.18,y); ctx.lineTo(x+w*0.82,y); ctx.lineTo(x+w,y+H*0.26);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="#ffe9a8"; ctx.lineWidth=3; ctx.setLineDash([16,12]);
+  ctx.beginPath(); ctx.moveTo(W/2,y+6); ctx.lineTo(W/2,y+H*0.25); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle="#ffd76e"; ctx.font="bold "+Math.max(13,W*0.016)+"px system-ui"; ctx.textAlign="center";
+  ctx.fillText("✈ DEK KAPAL INDUK — LANDING ZONE", W/2, y+H*0.24);
+  if(S.landing>0){ ctx.fillStyle="rgba(0,0,0,.55)"; ctx.fillRect(W/2-130,H*0.60,260,20);
+    ctx.fillStyle="#7dff8a"; ctx.fillRect(W/2-126,H*0.60+3,252*S.landing,14);
+    ctx.fillStyle="#fff"; ctx.fillText("MENDARAT… "+Math.round(S.landing*100)+"%",W/2,H*0.60-8); }
+}
+function drawEntity(e){
+  const p=project(e.x,e.y,e.z), r=clamp(54*p.s*2.2,3,Math.min(W,H)*0.26);
+  if(e.kind==="ring"){
+    ctx.save(); ctx.shadowColor="#ffcf6e"; ctx.shadowBlur=18;
+    ctx.strokeStyle="#ffd76e"; ctx.lineWidth=Math.max(3,r*0.14);
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,r,0,7); ctx.stroke();
+    ctx.strokeStyle="#fff3cf"; ctx.lineWidth=Math.max(1.5,r*0.05);
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,r*0.82,0,7); ctx.stroke(); ctx.restore();
+    ctx.font=Math.max(12,r*0.5)+"px system-ui"; ctx.textAlign="center";
+    ctx.fillText("🏮",p.sx,p.sy-r-4);
+  } else if(e.kind==="drone"){
+    ctx.fillStyle="#8c2430"; ctx.beginPath(); ctx.ellipse(p.sx,p.sy,r*0.75,r*0.34,0,0,7); ctx.fill();
+    ctx.fillStyle="#c33"; ctx.fillRect(p.sx-r,p.sy-r*0.10,r*2,r*0.16);
+    ctx.fillStyle=(Math.sin(S.time*9+e.t)>0)?"#ff4040":"#7a1010";
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,r*0.17,0,7); ctx.fill();
+    ctx.strokeStyle="rgba(255,255,255,.65)"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,r*0.95,0,7); ctx.stroke();
+  } else if(e.kind==="turret"){
+    ctx.fillStyle="#2e3745"; ctx.fillRect(p.sx-r*0.7,p.sy-r*0.25,r*1.4,r*0.85);
+    ctx.fillStyle="#57657a"; ctx.beginPath(); ctx.arc(p.sx,p.sy-r*0.25,r*0.52,Math.PI,0); ctx.fill();
+    ctx.strokeStyle="#141a24"; ctx.lineWidth=Math.max(3,r*0.16);
+    ctx.beginPath(); ctx.moveTo(p.sx,p.sy-r*0.35); ctx.lineTo(p.sx+r*0.25,p.sy-r*1.05); ctx.stroke();
+    ctx.fillStyle="#ffcf6e"; ctx.font="bold "+Math.max(11,r*0.42)+"px system-ui"; ctx.textAlign="center";
+    ctx.fillText("AA",p.sx,p.sy+r*0.45);
+  } else if(e.kind==="ace"){
+    drawPlaneShape(p.sx,p.sy,r*2.5,Math.sin(e.t*2)*0.5,"#7a1f3d","#ffb3c8");
+    ctx.fillStyle="#fff"; ctx.font="bold "+Math.max(13,r*0.5)+"px system-ui"; ctx.textAlign="center";
+    ctx.fillText("ACE “KITE”",p.sx,p.sy-r*1.5);
+  }
+}
+function drawPlaneShape(x,y,size,bank,body,accent){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(bank);
+  const s=size/100;
+  ctx.fillStyle=body; // wings
+  ctx.beginPath(); ctx.moveTo(-58*s,10*s); ctx.lineTo(-14*s,-4*s); ctx.lineTo(14*s,-4*s);
+  ctx.lineTo(58*s,10*s); ctx.lineTo(52*s,20*s); ctx.lineTo(-52*s,20*s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle=accent; ctx.fillRect(-58*s,8*s,16*s,9*s); ctx.fillRect(42*s,8*s,16*s,9*s);
+  ctx.fillStyle=body; // fuselage
+  ctx.beginPath(); ctx.ellipse(0,0,13*s,34*s,0,0,7); ctx.fill();
+  ctx.fillStyle="#bfe9ff"; ctx.beginPath(); ctx.ellipse(0,-12*s,8*s,13*s,0,0,7); ctx.fill(); // canopy
+  ctx.fillStyle=accent; // tail
+  ctx.beginPath(); ctx.moveTo(-20*s,28*s); ctx.lineTo(0,20*s); ctx.lineTo(20*s,28*s);
+  ctx.lineTo(15*s,34*s); ctx.lineTo(-15*s,34*s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#ffd76e"; ctx.beginPath(); ctx.arc(0,-34*s,5*s,0,7); ctx.fill(); // lantern nose
+  ctx.restore();
+}
+function drawPlayer(){
+  const x=W/2+S.px*W*0.36, y=H*0.72-S.py*H*0.30;
+  const size=clamp(Math.min(W,H)*0.30,120,250);
+  if(S.firing){ // muzzle flashes
+    ctx.fillStyle="rgba(255,230,150,.95)";
+    [-0.42,0.42].forEach(off=>{ ctx.beginPath();
+      ctx.arc(x+off*size,y-size*0.02,size*0.035+Math.random()*3,0,7); ctx.fill(); });
+  }
+  drawPlaneShape(x,y,size,S.bank,"#14507e","#ffb63e");
+  for(let i=0;i<S.wingman;i++)
+    drawPlaneShape(x+(i%2?1:-1)*size*0.85,y+size*0.22,size*0.45,S.bank,"#2e7d6b","#ffe9a8");
+  if(S.shield>0){ ctx.strokeStyle="rgba(140,230,255,.8)"; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.arc(x,y,size*0.62,0,7); ctx.stroke(); }
+}
+function bar(x,y,w,h,frac,color,label){
+  ctx.fillStyle="rgba(0,0,0,.55)"; ctx.fillRect(x-3,y-3,w+6,h+6);
+  ctx.fillStyle="#26344d"; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle=color; ctx.fillRect(x,y,w*clamp(frac,0,1),h);
+  ctx.fillStyle="#fff"; ctx.font="bold 12px system-ui"; ctx.textAlign="left";
+  ctx.fillText(label,x+4,y+h-3);
+}
+function drawHUD(){
+  const m=MISSIONS[S.mission];
+  ctx.fillStyle="rgba(6,16,34,.72)"; ctx.fillRect(0,0,W,56);
+  ctx.fillStyle="#ffe9a8"; ctx.font="900 "+clamp(W*0.024,15,24)+"px system-ui"; ctx.textAlign="left";
+  ctx.fillText("🏮 DAWNLANTERN",12,24);
+  ctx.fillStyle="#fff"; ctx.font="bold "+clamp(W*0.018,12,17)+"px system-ui";
+  ctx.fillText("ALT "+(S.altFt||1800)+" ft   SPD "+(S.speedKt||150)+" kt   HDG "+String(S.heading||90).padStart(3,"0")+"°",12,46);
+  ctx.textAlign="right";
+  ctx.fillText("SKOR "+Math.round(S.score)+"  ×"+S.combo,W-12,24);
+  const goalTxt = S.endless ? "♾️ Endless • "+S.got+" target"
+    : m.goal==="boss" ? m.name
+    : m.goal==="carrier" && S.got>=m.need ? "🛬 Mendarat di dek!"
+    : m.name+" • "+S.got+"/"+m.need;
+  ctx.fillText(goalTxt,W-12,46);
+  const bw=clamp(W*0.30,150,300);
+  bar(12,H-58,bw,17,S.hull/S.maxHull,S.hull>35?"#57e389":"#ff5a3d","BADAN "+Math.max(0,Math.round(S.hull)));
+  bar(12,H-32,bw,17,S.fuel/S.maxFuel,S.fuel>25?"#ffd76e":"#ff8a3d","BBM "+Math.max(0,Math.round(S.fuel)));
+  if(m.boss && S.bossMax>0){
+    const w2=clamp(W*0.5,220,520);
+    bar(W/2-w2/2,64,w2,18,S.bossHp/S.bossMax,"#ff4d6d",
+      (m.boss==="ace"?"BOSS ACE KITE":"MERIAM KAPAL INDUK")+" "+Math.max(0,Math.round(S.bossHp)));
+  }
+  if(S.msgT>0 && S.msg){
+    ctx.font="900 "+clamp(W*0.03,17,30)+"px system-ui"; ctx.textAlign="center";
+    ctx.fillStyle="rgba(0,0,0,.45)"; const tw=ctx.measureText(S.msg).width;
+    ctx.fillRect(W/2-tw/2-14,H*0.14-30,tw+28,42);
+    ctx.fillStyle="#ffe9a8"; ctx.fillText(S.msg,W/2,H*0.14);
+  }
+  if(S.paused){ ctx.fillStyle="rgba(0,0,0,.5)"; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#fff"; ctx.font="900 40px system-ui"; ctx.textAlign="center";
+    ctx.fillText("⏸ PAUSE — tap ▶ untuk lanjut",W/2,H/2); }
+}
+function render(){
+  const m=MISSIONS[S.mission]||MISSIONS[0];
+  ctx.save();
+  if(S.shake>0) ctx.translate(rr(-S.shake,S.shake),rr(-S.shake,S.shake));
+  drawSky(m); drawCarrierDeck();
+  [...S.ents].sort((a,b)=>b.z-a.z).forEach(drawEntity);
+  ctx.strokeStyle="#ffe9a8"; ctx.lineWidth=3; ctx.lineCap="round";
+  for(const b of S.bullets){ const p=project(b.x,b.y,b.z);
+    const tl=clamp(16*p.s*3,4,26);
+    ctx.beginPath(); ctx.moveTo(p.sx,p.sy+tl*0.6); ctx.lineTo(p.sx,p.sy-tl); ctx.stroke(); }
+  ctx.fillStyle="#ff9a5e";
+  for(const f of S.flaks){ const p=project(f.x,f.y,f.z);
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,Math.max(2,10*p.s*2),0,7); ctx.fill(); }
+  for(const p0 of S.parts){ const p=project(p0.x,p0.y,Math.max(30,p0.z));
+    ctx.fillStyle=p0.color; ctx.globalAlpha=clamp(p0.life*1.6,0,1);
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,Math.max(1.5,7*p.s*2),0,7); ctx.fill(); }
+  ctx.globalAlpha=1;
+  drawPlayer();
+  ctx.restore();
+  if(S.flash>0){ ctx.fillStyle="rgba(255,60,30,"+(S.flash*0.9)+")"; ctx.fillRect(0,0,W,H); }
+  if(S.mode==="fly"||S.mode==="draft") drawHUD();
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  step(dt); render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* deterministic screenshot states for the entry dossier (later stage) */
+const shot=new URLSearchParams(location.search).get("shot");
+if(shot){
+  const d=1; resetRun(false); S.diff=d; show(null);
+  startMission(shot==="night"?4:shot==="boss"?5:shot==="carrier"?6:1);
+  S.px=-0.15; S.tx=-0.15; S.py=0.18; S.ty=0.18; S.firing=true; S.msgT=0;
+  S.ents.push({kind:"ring",x:-0.1,y:0.28,z:330,hp:1,t:0},
+              {kind:"ring",x:0.35,y:0.05,z:620,hp:1,t:0},
+              {kind:"drone",x:0.45,y:0.42,z:430,hp:2,t:1,shotCd:9});
+  for(let i=0;i<40;i++) step(1/30);
+  S.firing=true; S.bank=-0.10; S.px=-0.08; S.tx=-0.08; S.shake=0;
+}
+window.__dawnlantern={S,MISSIONS,UPGRADES,startRun,startMission,step,steerTo,missionDone};
+</script>
+</body>
+</html>
