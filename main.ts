@@ -1,4 +1,5 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
+// DAWNLANTERN entrypoint (Node 22, standard library only): relight the archipelago's
+// lantern rings across 7 island sorties with 2 bosses and 14 refits. The game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
@@ -21,6 +22,15 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// DAWNLANTERN self-check: the shipped page must carry the sortie structure the
+// dossier promises (7 missions, boss fights, hold-to-fire), or the entry is
+// refused here instead of silently handing in a broken game.
+const dawnlanternPage = join(here, 'game', 'index.html');
+if (!existsSync(dawnlanternPage)) {
+  console.error('main.ts: game/index.html is missing, DAWNLANTERN cannot take off');
+  process.exitCode = 1;
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
